@@ -1,8 +1,8 @@
 homepage: "https://www.effinity.fr"
 documentation: "https://docs.effinity.fr/fr/tracking/implementation/gtm/"
 versions:
-  # À remplir après le premier push : sha du commit qui contient template.tpl (le plus récent en tête).
-  - sha: A_REMPLIR_APRES_LE_PREMIER_PUSH
+  # Sha du commit de main qui contient template.tpl, la version la plus récente en tête (CONTRIBUTING.md).
+  - sha: 9165aa6190026dfc44e92cd0da07c88d2029a9d4
     changeNotes: |-
       v1.0.0 : mode Automatique (une balise pilotée par la couche de données), visite par pixel,
       Container Tag, vente et lead ; domaine first-party ; plusieurs identifiants ; montant HT hors

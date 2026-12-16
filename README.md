@@ -2,6 +2,12 @@
 
 [English version](README.en.md)
 
+<!-- Badges : VERSION de src/code.js, à mettre à jour dans la même PR qu'une nouvelle version. -->
+[![CI](https://github.com/effinity-fr/app-merchant-gtm/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/effinity-fr/app-merchant-gtm/actions/workflows/ci.yml)
+![Version 1.0.0](https://img.shields.io/badge/version-1.0.0-5312F8) ![Google Tag Manager](https://img.shields.io/badge/Google%20Tag%20Manager-mod%C3%A8le%20personnalis%C3%A9-246FDB?logo=googletagmanager&logoColor=white) ![Licence Apache 2.0](https://img.shields.io/badge/licence-Apache%202.0-blue)
+
+Repo public, licence [Apache 2.0](LICENSE). Contribuer (équipe Effinity) : [CONTRIBUTING.md](CONTRIBUTING.md).
+
 Ce modèle de balise installe le tracking Effinity dans Google Tag Manager (GTM), sans code :
 
 | Balise | Où | Ce qu'elle fait |
@@ -12,6 +18,21 @@ Ce modèle de balise installe le tracking Effinity dans Google Tag Manager (GTM)
 | Lead | page de confirmation du formulaire | envoie le pixel `effi.lead` |
 
 La balise **s'arrête d'elle-même** si l'identifiant annonceur n'est pas valide : aucun appel ne part, et l'aperçu de GTM l'indique (voir « Contrôler avant de publier »).
+
+## Comment ça marche
+
+```mermaid
+flowchart LR
+    dl["Couche de données<br/>page_view, view_item, purchase…"] --> tag["Balise Effinity<br/>(GTM, mode Automatique)"]
+    cmp["Consentement<br/>mode Consentement, CMP, IAB TCF"] --> tag
+    tag -->|"pixel effi.visit<br/>(arrivée avec eff_cpt)"| fp["Domaine first-party<br/>partner.example.com"]
+    tag -->|"pixels effi.revenue, effi.lead"| fp
+    tag -->|"script /ct/pt…js"| ct["track.effiliation.com<br/>Container Tag"]
+    fp --> eff[("Tracking Effinity")]
+    ct --> pub["Tags des éditeurs partenaires"]
+```
+
+Visite, vente et lead partent en **pixel** vers votre domaine first-party : aucun script Effinity n'est injecté pour eux. Seul le Container Tag charge un script, depuis `track.effiliation.com`, parce qu'il active les tags de vos éditeurs.
 
 ## Avant de commencer
 
@@ -158,14 +179,7 @@ Votre Performance Manager, ou une *issue* sur ce dépôt.
 
 ## Développement (équipe Effinity)
 
-`template.tpl` est assemblé à partir de `src/` : `code.js` (JavaScript du bac à sable), `tests.yaml` (tests de l'éditeur de modèles), `build.py` (champs, droits, assemblage), `logo.b64`.
-
-```bash
-python3 src/build.py      # réécrit template.tpl
-node src/harness.js       # joue tests.yaml en local (imitation des API GTM)
-```
-
-Les tests locaux ne remplacent pas ceux de l'éditeur de modèles GTM (**Modèles** › **Nouveau** › menu › **Importer**, puis onglet **Tests** › **Exécuter les tests**). Nouvelle version : commit de `template.tpl`, puis son sha en tête de `versions` dans `metadata.yaml`.
+`template.tpl` est assemblé depuis `src/` (`python3 src/build.py`, tests locaux par `node src/harness.js`). Parcours d'une modification jusqu'à une nouvelle version dans la galerie : [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 

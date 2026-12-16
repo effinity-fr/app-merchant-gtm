@@ -2,6 +2,12 @@
 
 [Version française](README.md)
 
+<!-- Badges: VERSION from src/code.js, update in the same PR as a new version. -->
+[![CI](https://github.com/effinity-fr/app-merchant-gtm/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/effinity-fr/app-merchant-gtm/actions/workflows/ci.yml)
+![Version 1.0.0](https://img.shields.io/badge/version-1.0.0-5312F8) ![Google Tag Manager](https://img.shields.io/badge/Google%20Tag%20Manager-custom%20template-246FDB?logo=googletagmanager&logoColor=white) ![License Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)
+
+Public repository, [Apache 2.0](LICENSE) license. Contributing (Effinity team): [CONTRIBUTING.md](CONTRIBUTING.md) (in French).
+
 This tag template sets up Effinity tracking in Google Tag Manager (GTM), with no code:
 
 | Tag | Where | What it does |
@@ -12,6 +18,21 @@ This tag template sets up Effinity tracking in Google Tag Manager (GTM), with no
 | Lead | form confirmation page | sends the `effi.lead` pixel |
 
 The tag **stops by itself** when the advertiser ID is not valid: nothing is sent, and GTM preview shows it (see "Check before publishing").
+
+## How it works
+
+```mermaid
+flowchart LR
+    dl["Data layer<br/>page_view, view_item, purchase…"] --> tag["Effinity tag<br/>(GTM, Automatic mode)"]
+    cmp["Consent<br/>Consent Mode, CMP, IAB TCF"] --> tag
+    tag -->|"effi.visit pixel<br/>(landing with eff_cpt)"| fp["First-party domain<br/>partner.example.com"]
+    tag -->|"effi.revenue, effi.lead pixels"| fp
+    tag -->|"/ct/pt…js script"| ct["track.effiliation.com<br/>Container Tag"]
+    fp --> eff[("Effinity tracking")]
+    ct --> pub["Publisher partner tags"]
+```
+
+Visits, sales and leads are sent as **pixels** to your first-party domain: no Effinity script is injected for them. Only the Container Tag loads a script, from `track.effiliation.com`, because it fires your publishers' tags.
 
 ## Before you start
 

@@ -1,0 +1,28 @@
+name: CI
+
+# À chaque pull request et à chaque push sur main : template.tpl reconstruit depuis src/ doit être
+# identique à celui du repo (la galerie GTM lit template.tpl), puis tests.yaml joué en imitant les
+# API GTM. Aucune dépendance, aucun secret, aucun accès Google Cloud.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  modele:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: template.tpl à jour
+        run: |
+          python3 src/build.py
+          git diff --exit-code -- template.tpl || { echo "::error::template.tpl ne correspond pas à src/ : lancer python3 src/build.py et commiter le résultat."; exit 1; }
+
+      - name: Tests du modèle
+        run: node src/harness.js
