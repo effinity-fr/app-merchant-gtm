@@ -1,0 +1,277 @@
+scenarios:
+- name: Identifiant undefined table de correspondance sans valeur - aucun appel
+  code: |-
+    mockData.merchantIds = 'undefined';
+    runCode(mockData);
+    assertApi('injectScript').wasNotCalled();
+    assertApi('sendPixel').wasNotCalled();
+    assertApi('gtmOnFailure').wasCalled();
+- name: Identifiant vide - aucun appel
+  code: |-
+    mockData.merchantIds = '';
+    mockData.eventType = 'sale';
+    runCode(mockData);
+    assertApi('sendPixel').wasNotCalled();
+    assertApi('gtmOnFailure').wasCalled();
+- name: Identifiant a 8 chiffres - aucun appel
+  code: |-
+    mockData.merchantIds = '66001234';
+    runCode(mockData);
+    assertApi('injectScript').wasNotCalled();
+    assertApi('gtmOnFailure').wasCalled();
+- name: Visite - pixel effi visit quand l adresse porte eff_cpt
+  code: |-
+    let seen;
+    mock('sendPixel', (url, onSuccess) => { seen = url; onSuccess(); });
+    runCode(mockData);
+    assertThat(seen).isEqualTo('https://track.effiliation.com/servlet/effi.visit?id_compteur=123456&effi_id=abc&landingpage=https%3A%2F%2Fwww.client.fr%2Fchaise%3Feff_cpt%3D123456%26eff_sub1%3Dabc&consent_ads=1&origin=gtm&tag_v=1.0.0');
+    assertApi('injectScript').wasNotCalled();
+    assertApi('gtmOnSuccess').wasCalled();
+- name: Visite - domaine first-party et deux comptes un seul appel
+  code: |-
+    mockData.merchantIds = '660012345,660054321';
+    mockData.trackingDomain = 'Partner.Example.com';
+    const urls = [];
+    mock('sendPixel', (url, onSuccess) => { urls.push(url); onSuccess(); });
+    runCode(mockData);
+    assertThat(urls.length).isEqualTo(1);
+    assertThat(urls[0].indexOf('https://partner.example.com/servlet/effi.visit?id_compteur=123456&')).isEqualTo(0);
+- name: Visite - consentement refuse mode Consentement
+  code: |-
+    mock('isConsentGranted', (type) => false);
+    let seen;
+    mock('sendPixel', (url, onSuccess) => { seen = url; onSuccess(); });
+    runCode(mockData);
+    assertThat(seen.indexOf('&consent_ads=0&')).isGreaterThan(0);
+- name: Visite - reponse non image comptee comme succes
+  code: |-
+    mock('sendPixel', (url, onSuccess, onFailure) => { onFailure(); });
+    runCode(mockData);
+    assertApi('gtmOnSuccess').wasCalled();
+    assertApi('gtmOnFailure').wasNotCalled();
+- name: Vente GA4 - montant value moins tax et shipping panier deux comptes
+  code: |-
+    mockData.eventType = 'sale';
+    mockData.merchantIds = '660012345,660054321';
+    mockData.trackingDomain = 'partner.example.com';
+    mockData.newCustomer = 'true';
+    mock('copyFromDataLayer', (key) => key === 'ecommerce' ? ecommerce : undefined);
+    const urls = [];
+    mock('sendPixel', (url, onSuccess) => { urls.push(url); onSuccess(); });
+    runCode(mockData);
+    const common = '&ref=CMD-1001&montant=100&monnaie=EUR&voucher=PROMO10&newcustomer=1&consent_performance=1&origin=gtm&tag_v=1.0.0&cart_detail=';
+    assertThat(urls.length).isEqualTo(2);
+    assertThat(urls[0].indexOf('https://partner.example.com/servlet/effi.revenue?id=660012345' + common)).isEqualTo(0);
+    assertThat(urls[1].indexOf('https://partner.example.com/servlet/effi.revenue?id=660054321' + common)).isEqualTo(0);
+    assertApi('gtmOnSuccess').wasCalled();
+- name: Vente - montant deja HT value
+  code: |-
+    mockData.eventType = 'sale';
+    mockData.amountMode = 'value';
+    mockData.sendCart = false;
+    mock('copyFromDataLayer', (key) => key === 'ecommerce' ? ecommerce : undefined);
+    let seen;
+    mock('sendPixel', (url, onSuccess) => { seen = url; onSuccess(); });
+    runCode(mockData);
+    assertThat(seen.indexOf('&montant=126.5&')).isGreaterThan(0);
+    assertThat(seen.indexOf('cart_detail')).isEqualTo(-1);
+    assertThat(seen.indexOf('https://track.effiliation.com/servlet/effi.revenue?id=660012345&')).isEqualTo(0);
+- name: Vente - montant en variable virgule decimale
+  code: |-
+    mockData.eventType = 'sale';
+    mockData.amountMode = 'custom';
+    mockData.amount = '156,456';
+    mockData.orderRef = 'A&B 1';
+    mockData.readEcommerce = false;
+    let seen;
+    mock('sendPixel', (url, onSuccess) => { seen = url; onSuccess(); });
+    runCode(mockData);
+    assertThat(seen.indexOf('?id=660012345&ref=A%26B%201&montant=156.46&monnaie=EUR&')).isGreaterThan(0);
+- name: Vente - parametre personnalise non autorise ignore
+  code: |-
+    mockData.eventType = 'sale';
+    mockData.readEcommerce = false;
+    mockData.orderRef = 'CMD-2';
+    mockData.customParams = [{key: 'email', value: 'x@example.com'}, {key: 'ref2', value: 'mobilier'}];
+    let seen;
+    mock('sendPixel', (url, onSuccess) => { seen = url; onSuccess(); });
+    runCode(mockData);
+    assertThat(seen.indexOf('email')).isEqualTo(-1);
+    assertThat(seen.indexOf('&ref2=mobilier&')).isGreaterThan(0);
+- name: Lead - chaine TCF transmise
+  code: |-
+    mockData.eventType = 'lead';
+    mockData.readEcommerce = false;
+    mockData.orderRef = 'LEAD-7';
+    mock('copyFromWindow', (key) => key === '__tcfapi' ? (() => {}) : undefined);
+    mock('callInWindow', (fn, command, version, callback) => {
+      if (command === 'addEventListener') callback({tcString: 'CPabc', gdprApplies: true, listenerId: 3, eventStatus: 'tcloaded'}, true);
+    });
+    let seen;
+    mock('sendPixel', (url, onSuccess) => { seen = url; onSuccess(); });
+    runCode(mockData);
+    assertThat(seen).isEqualTo('https://track.effiliation.com/servlet/effi.lead?id=660012345&ref=LEAD-7&consent_performance=1&gdpr=1&gdpr_consent=CPabc&origin=gtm&tag_v=1.0.0');
+- name: Lead - consentement impose par la CMP
+  code: |-
+    mockData.eventType = 'lead';
+    mockData.readEcommerce = false;
+    mockData.orderRef = 'LEAD-8';
+    mockData.consentOverride = 'denied';
+    let seen;
+    mock('sendPixel', (url, onSuccess) => { seen = url; onSuccess(); });
+    runCode(mockData);
+    assertThat(seen.indexOf('&consent_performance=0&')).isGreaterThan(0);
+- name: Vente - domaine de tracking invalide
+  code: |-
+    mockData.eventType = 'sale';
+    mockData.trackingDomain = 'https://partner.example.com/';
+    runCode(mockData);
+    assertApi('sendPixel').wasNotCalled();
+    assertApi('gtmOnFailure').wasCalled();
+- name: Container Tag - page produit lue dans l ecommerce GA4
+  code: |-
+    mockData.eventType = 'page';
+    mockData.pageType = 'product';
+    mock('copyFromDataLayer', (key) => key === 'ecommerce' ? {items: [{item_id: 'SKU1', price: 49.9, item_category: 'Chaises', item_list_id: 'c12'}]} : undefined);
+    let seen;
+    mock('injectScript', (url, onSuccess) => { seen = url; onSuccess(); });
+    runCode(mockData);
+    assertThat(seen).isEqualTo('https://track.effiliation.com/ct/pt660012345.js?page=product&consent_ads=1&idp=SKU1&idcat=c12&wordingcat=Chaises&prix=49.9');
+- name: Visite - sans eff_cpt aucun appel
+  code: |-
+    mock('getUrl', (part) => part === undefined ? 'https://www.client.fr/' : (part === 'host' ? 'www.client.fr' : ''));
+    runCode(mockData);
+    assertApi('sendPixel').wasNotCalled();
+    assertApi('gtmOnSuccess').wasCalled();
+- name: Visite - parametres lus dans le fragment
+  code: |-
+    mock('getUrl', (part) => part === 'fragment' ? 'eff_cpt=777&eff_pid=P%201' : (part === 'host' ? 'www.client.fr' : (part === undefined ? 'https://www.client.fr/#eff_cpt=777&eff_pid=P%201' : '')));
+    let seen;
+    mock('sendPixel', (url, onSuccess) => { seen = url; onSuccess(); });
+    runCode(mockData);
+    assertThat(seen.indexOf('?id_compteur=777&prod_id=P%201&landingpage=')).isGreaterThan(0);
+- name: Domaine undefined table de correspondance - aucun appel
+  code: |-
+    mockData.trackingDomain = 'undefined';
+    runCode(mockData);
+    assertApi('injectScript').wasNotCalled();
+    assertApi('gtmOnFailure').wasCalled();
+- name: Container Tag - toujours track effiliation meme en first-party
+  code: |-
+    mockData.eventType = 'page';
+    mockData.pageType = 'home';
+    mockData.trackingDomain = 'partner.example.com';
+    mockData.newCustomer = '0';
+    mock('queryPermission', (permission, url) => true);
+    let seen;
+    mock('injectScript', (url, onSuccess) => { seen = url; onSuccess(); });
+    runCode(mockData);
+    assertThat(seen).isEqualTo('https://track.effiliation.com/ct/pt660012345.js?page=home&consent_ads=1&newcustomer=0');
+- name: Auto - chargement de page sans page_type visite seule
+  code: |-
+    mockData.eventType = 'auto';
+    mock('copyFromDataLayer', (key) => key === 'event' ? 'gtm.js' : undefined);
+    const urls = [];
+    mock('sendPixel', (url, onSuccess) => { urls.push(url); onSuccess(); });
+    runCode(mockData);
+    assertThat(urls).isEqualTo(['https://track.effiliation.com/servlet/effi.visit?id_compteur=123456&effi_id=abc&landingpage=https%3A%2F%2Fwww.client.fr%2Fchaise%3Feff_cpt%3D123456%26eff_sub1%3Dabc&consent_ads=1&origin=gtm&tag_v=1.0.0']);
+    assertApi('injectScript').wasNotCalled();
+    assertApi('gtmOnSuccess').wasCalled();
+- name: Auto - chargement de page avec page_type home visite et Container Tag
+  code: |-
+    mockData.eventType = 'auto';
+    mock('copyFromDataLayer', (key) => key === 'event' ? 'gtm.js' : (key === 'page_type' ? 'Home' : undefined));
+    const scripts = [];
+    const pixels = [];
+    mock('injectScript', (url, onSuccess) => { scripts.push(url); onSuccess(); });
+    mock('sendPixel', (url, onSuccess) => { pixels.push(url); onSuccess(); });
+    runCode(mockData);
+    assertThat(scripts).isEqualTo(['https://track.effiliation.com/ct/pt660012345.js?page=home&consent_ads=1']);
+    assertThat(pixels.length).isEqualTo(1);
+- name: Auto - purchase Container Tag sale et pixel de vente
+  code: |-
+    mockData.eventType = 'auto';
+    mockData.trackingDomain = 'partner.example.com';
+    mockData.sendCart = false;
+    mock('copyFromDataLayer', (key) => key === 'event' ? 'purchase' : (key === 'ecommerce' ? ecommerce : undefined));
+    const scripts = [];
+    const pixels = [];
+    mock('injectScript', (url, onSuccess) => { scripts.push(url); onSuccess(); });
+    mock('sendPixel', (url, onSuccess) => { pixels.push(url); onSuccess(); });
+    runCode(mockData);
+    assertThat(scripts).isEqualTo(['https://track.effiliation.com/ct/pt660012345.js?page=sale&consent_ads=1&idp=SKU1&prix=50&montant=100&ref=CMD-1001&quantity=2&voucher=PROMO10']);
+    assertThat(pixels).isEqualTo(['https://partner.example.com/servlet/effi.revenue?id=660012345&ref=CMD-1001&montant=100&monnaie=EUR&voucher=PROMO10&consent_performance=1&origin=gtm&tag_v=1.0.0']);
+    assertApi('gtmOnSuccess').wasCalled();
+- name: Auto - evenement propre au client dans la table
+  code: |-
+    mockData.eventType = 'auto';
+    mockData.useContainerTag = false;
+    mockData.sendCart = false;
+    mockData.eventMap = [{event: 'order_confirmed', action: 'sale'}];
+    mock('copyFromDataLayer', (key) => key === 'event' ? 'order_confirmed' : (key === 'ecommerce' ? ecommerce : undefined));
+    let seen;
+    mock('sendPixel', (url, onSuccess) => { seen = url; onSuccess(); });
+    runCode(mockData);
+    assertThat(seen.indexOf('https://track.effiliation.com/servlet/effi.revenue?id=660012345&ref=CMD-1001&montant=100&')).isEqualTo(0);
+    assertApi('injectScript').wasNotCalled();
+- name: Auto - evenement absent de la table rien a envoyer
+  code: |-
+    mockData.eventType = 'auto';
+    mock('copyFromDataLayer', (key) => key === 'event' ? 'gtm.click' : undefined);
+    runCode(mockData);
+    assertApi('injectScript').wasNotCalled();
+    assertApi('sendPixel').wasNotCalled();
+    assertApi('gtmOnSuccess').wasCalled();
+- name: Auto - un seul Container Tag par page
+  code: |-
+    mockData.eventType = 'auto';
+    mock('copyFromDataLayer', (key) => key === 'event' ? 'view_item' : (key === 'ecommerce' ? {items: [{item_id: 'SKU1', price: 50}]} : undefined));
+    const urls = [];
+    mock('injectScript', (url, onSuccess) => { urls.push(url); onSuccess(); });
+    runCode(mockData);
+    runCode(mockData);
+    assertThat(urls.length).isEqualTo(1);
+- name: Visite - aucune taille de fenetre transmise
+  code: |-
+    let seen;
+    mock('sendPixel', (url, onSuccess) => { seen = url; onSuccess(); });
+    runCode(mockData);
+    assertThat(seen.indexOf('&w=')).isEqualTo(-1);
+    assertThat(seen.indexOf('&h=')).isEqualTo(-1);
+    assertApi('gtmOnSuccess').wasCalled();
+setup: |-
+  const mockData = {
+    merchantIds: '660012345',
+    eventType: 'analytics',
+    trackingDomain: '',
+    amountMode: 'net',
+    sendCart: true,
+    readEcommerce: true,
+    useConsentMode: true,
+    readTcf: true
+  };
+  const ecommerce = {
+    transaction_id: 'CMD-1001',
+    value: 126.5,
+    tax: 21.5,
+    shipping: 5,
+    currency: 'EUR',
+    coupon: 'PROMO10',
+    items: [{item_id: 'SKU1', item_name: 'Chaise', price: 50, item_brand: 'Marque', quantity: 2, item_category: 'Chaises'}]
+  };
+  mock('isConsentGranted', (type) => true);
+  const storage = {};
+  mockObject('templateStorage', {
+    getItem: (key) => storage[key],
+    setItem: (key, value) => { storage[key] = value; },
+    removeItem: (key) => { storage[key] = undefined; }
+  });
+  mock('copyFromWindow', () => undefined);
+  const pageUrl = {
+    query: 'eff_cpt=123456&eff_sub1=abc',
+    fragment: '',
+    host: 'www.client.fr',
+    full: 'https://www.client.fr/chaise?eff_cpt=123456&eff_sub1=abc'
+  };
+  mock('getUrl', (part) => part === undefined ? pageUrl.full : pageUrl[part]);
+  mock('copyFromDataLayer', (key) => undefined);

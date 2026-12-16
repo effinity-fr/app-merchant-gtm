@@ -1,0 +1,70 @@
+<!doctype html>
+<!--
+  Page d'essai du modèle GTM Effinity, pour l'aperçu (Preview) d'un conteneur DE TEST.
+  Servir en local :  python3 -m http.server 8765 --directory test
+  Ouvrir :           http://localhost:8765/page-essai.html?gtm=GTM-XXXXXXX&eff_cpt=1&eff_sub1=essai
+  Bloquer d'abord, dans les outils de développement (Réseau › Bloquer les URL de requêtes), le motif
+  « servlet/effi. » : les pixels apparaissent en « bloqué » avec leur URL complète, sans rien écrire en prod.
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Essai du modèle GTM Effinity</title>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  (function () {
+    var id = new URLSearchParams(location.search).get('gtm');
+    if (!/^GTM-[A-Z0-9]+$/.test(id || '')) {
+      document.addEventListener('DOMContentLoaded', function () {
+        document.getElementById('etat').textContent = 'Ajoutez ?gtm=GTM-XXXXXXX (conteneur de test) à l\'adresse.';
+      });
+      return;
+    }
+    dataLayer.push({page_type: 'home'});
+    dataLayer.push({'gtm.start': new Date().getTime(), event: 'gtm.js'});
+    var s = document.createElement('script');
+    s.async = true;
+    s.src = 'https://www.googletagmanager.com/gtm.js?id=' + id;
+    document.head.appendChild(s);
+  })();
+</script>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+  button { font: inherit; padding: .5rem 1rem; margin: .25rem 0; display: block; }
+</style>
+</head>
+<body>
+<h1>Essai du modèle GTM Effinity</h1>
+<p id="etat">Conteneur chargé. Utilisez les boutons pour déclencher les événements.</p>
+
+<button id="produit">Événement « view_item » (SKU1, 50) : Container Tag produit, ignoré si un pt est déjà parti sur la page</button>
+<button id="panier">Événement « add_to_cart » : Container Tag panier</button>
+<button id="achat">Événement « purchase » (GA4 : value 126.50, tax 21.50, shipping 5.00 → montant 100)</button>
+<button id="lead">Événement « generate_lead » (ref LEAD-7)</button>
+
+<script>
+  document.getElementById('produit').onclick = function () {
+    dataLayer.push({ecommerce: null});
+    dataLayer.push({event: 'view_item', ecommerce: {currency: 'EUR', value: 50, items: [{item_id: 'SKU1', item_name: 'Chaise', price: 50, item_category: 'Chaises'}]}});
+  };
+  document.getElementById('panier').onclick = function () {
+    dataLayer.push({ecommerce: null});
+    dataLayer.push({event: 'add_to_cart', ecommerce: {currency: 'EUR', value: 50, items: [{item_id: 'SKU1', price: 50, quantity: 1}]}});
+  };
+  document.getElementById('achat').onclick = function () {
+    dataLayer.push({ecommerce: null});
+    dataLayer.push({
+      event: 'purchase',
+      ecommerce: {
+        transaction_id: 'ESSAI-' + Date.now(),
+        value: 126.50, tax: 21.50, shipping: 5.00, currency: 'EUR', coupon: 'PROMO10',
+        items: [{item_id: 'SKU1', item_name: 'Chaise', price: 50, item_brand: 'Marque', item_category: 'Chaises', quantity: 2}]
+      }
+    });
+  };
+  document.getElementById('lead').onclick = function () {
+    dataLayer.push({event: 'generate_lead', lead_ref: 'LEAD-7'});
+  };
+</script>
+</body>
+</html>

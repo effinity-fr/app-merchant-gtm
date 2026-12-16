@@ -1,0 +1,172 @@
+# Modèle Google Tag Manager Effinity
+
+[English version](README.en.md)
+
+Ce modèle de balise installe le tracking Effinity dans Google Tag Manager (GTM), sans code :
+
+| Balise | Où | Ce qu'elle fait |
+| --- | --- | --- |
+| Visite | toutes les pages | quand l'adresse porte `eff_cpt`, envoie `effi.visit` vers votre domaine de tracking : enregistre l'arrivée d'un internaute venu d'un éditeur Effinity |
+| Container Tag | une balise par type de page | charge `/ct/pt<identifiant>.js?page=…`, qui active les tags de vos partenaires éditeurs |
+| Vente | page de confirmation de commande | envoie le pixel `effi.revenue` |
+| Lead | page de confirmation du formulaire | envoie le pixel `effi.lead` |
+
+La balise **s'arrête d'elle-même** si l'identifiant annonceur n'est pas valide : aucun appel ne part, et l'aperçu de GTM l'indique (voir « Contrôler avant de publier »).
+
+## Avant de commencer
+
+Demandez à votre Performance Manager :
+
+- votre **identifiant annonceur** (9 chiffres, par exemple `660012345`) ; si vous avez plusieurs comptes Effinity sur le même site, tous leurs identifiants ;
+- votre **domaine de tracking first-party** (par exemple `partner.example.com`), un sous-domaine de votre site délégué à Effinity par un enregistrement CNAME.
+
+## 1. Ajouter le modèle
+
+Dans GTM : **Modèles** › **Modèles de balises** › **Rechercher dans la galerie**, puis « Effinity » › **Ajouter à l'espace de travail**.
+
+## 2. Créer les balises
+
+**Balises** › **Nouvelle** › **Configuration de la balise** › **Effinity**.
+
+### Une seule balise : mode Automatique (recommandé)
+
+- Type de balise : *Automatique*
+- Identifiant(s) annonceur et domaine de tracking first-party
+- Déclencheurs : **All Pages**, plus un déclencheur **Événement personnalisé** dont le nom d'événement est, en expression régulière, la liste des événements de la table, par exemple `^(view_item|view_item_list|add_to_cart|search|purchase|generate_lead)$`
+
+La balise lit le nom de l'événement dans la couche de données et déclenche le bon appel :
+
+| Événement (table par défaut, noms GA4) | Action Effinity | Appels |
+| --- | --- | --- |
+| chargement de la page, `page_view` | Chargement de page | visite ; Container Tag si la page déclare `page_type` (`home`, `category`, `product`, `addcart`, `sale`, `form`, `lead`, `search`) |
+| `view_item` | Page produit | Container Tag `product` |
+| `view_item_list` | Page catégorie | Container Tag `category` |
+| `add_to_cart` | Ajout au panier | Container Tag `addcart` |
+| `search` | Recherche | Container Tag `search` (`q` = `search_term`) |
+| `purchase` | Vente | Container Tag `sale`, pixel de vente |
+| `generate_lead` | Lead | Container Tag `lead`, pixel de lead |
+
+**Vos événements portent d'autres noms ?** Ajoutez une ligne par nom dans la table *Correspondance des événements* (par exemple `order_confirmed` → *Vente*, `devis_envoye` → *Lead*), et ajoutez ces noms à l'expression régulière du déclencheur. Un seul Container Tag part par page (sauf l'ajout au panier, un par ajout).
+
+Les types *Visite*, *Container Tag*, *Vente* et *Lead* restent disponibles pour poser une balise par action.
+
+### Visite (obligatoire)
+
+- Type de balise : *Visite*
+- Identifiant(s) annonceur : `660012345`
+- Domaine de tracking first-party : `partner.example.com`
+- Déclencheur : **All Pages** (toutes les pages)
+
+### Vente
+
+- Type de balise : *Vente*
+- Identifiant(s) annonceur et domaine de tracking first-party
+- Déclencheur : l'événement de confirmation de commande, en général l'événement personnalisé `purchase`
+
+Par défaut, la balise lit l'objet `ecommerce` de GA4 dans la couche de données :
+
+```js
+dataLayer.push({ ecommerce: null });
+dataLayer.push({
+  event: 'purchase',
+  ecommerce: {
+    transaction_id: 'CMD-1001',   // → ref (obligatoire)
+    value: 126.50,                // montant de la commande
+    tax: 21.50,                   // TVA
+    shipping: 5.00,               // frais de port
+    currency: 'EUR',              // → monnaie
+    coupon: 'PROMO10',            // → voucher
+    items: [{ item_id: 'SKU1', item_name: 'Chaise', price: 50, item_brand: 'Marque', item_category: 'Chaises', quantity: 2 }]
+  }
+});
+```
+
+**Le montant transmis à Effinity est hors taxe et hors frais de port.** Choisissez le calcul qui correspond à votre couche de données :
+
+| Votre `value` | Choix dans la balise | Montant envoyé (exemple ci-dessus) |
+| --- | --- | --- |
+| comprend la TVA et les frais de port | *GA4 : value − tax − shipping* (par défaut) | 100.00 |
+| est déjà HT et hors frais de port | *GA4 : value* | 126.50 |
+| autre cas | *Variable* : votre variable GTM du montant HT hors port | votre valeur |
+
+La variable peut être une **variable JavaScript personnalisée** qui calcule le montant HT hors frais de port à partir de votre couche de données (par exemple `function () { var e = {{DLV - ecommerce}}; return e.value - e.tax - e.shipping; }`).
+
+Si vous envoyez GA4 par `gtag('event', 'purchase', …)` plutôt que par `dataLayer.push`, l'objet `ecommerce` n'est pas lisible : renseignez les champs de la balise avec vos variables GTM.
+
+### Lead
+
+- Type de balise : *Lead*
+- Référence du lead (`ref`, obligatoire) : une variable unique par lead (numéro de demande, par exemple)
+- Déclencheur : la confirmation du formulaire
+
+### Container Tag (si votre Performance Manager vous l'a demandé)
+
+Une balise par type de page, chacune avec son déclencheur : accueil, catégorie, produit, panier, confirmation de commande, formulaire, lead, recherche, autre page. Les identifiants, prix et quantités des produits sont lus dans les `items` de l'ecommerce GA4 ; à défaut, renseignez les champs de la balise.
+
+## Plusieurs comptes Effinity sur le même site
+
+Saisissez tous les identifiants, séparés par des virgules : `660012345,660054321`. Chaque compte reçoit le même appel (visite, vente, lead), et chacun n'attribue que les ventes venues de ses propres éditeurs.
+
+## Un identifiant et un domaine par pays ou par site
+
+L'identifiant et le domaine de tracking acceptent tous deux une variable GTM. S'ils dépendent du pays ou du site, utilisez une **table de correspondance** pour chacun, **sans valeur par défaut**. Sur un pays sans programme Effinity, la variable d'identifiant est vide et la balise ne part pas. Une variable de domaine vide renvoie vers `track.effiliation.com`.
+
+La visite, les ventes et les leads partent directement vers votre domaine de tracking first-party. Seul le script du Container Tag est chargé depuis `track.effiliation.com` : il sert les tags de vos partenaires éditeurs.
+
+> Erreur fréquente : une valeur par défaut `undefined` (ou une valeur vide traitée comme du texte). L'ancienne balise HTML appelait alors `/ct/anundefined.js` des milliers de fois par jour. Ce modèle bloque ce cas, mais gardez une table sans valeur par défaut.
+
+## Consentement
+
+- **Mode Consentement de Google** (coché par défaut) : l'état de `ad_storage` est transmis à Effinity (`consent_ads` pour la visite et le Container Tag, `consent_performance` pour les conversions).
+- **Consentement imposé** : si votre plateforme de gestion du consentement (CMP) fournit une variable GTM (1 ou 0), renseignez-la ; elle est prioritaire.
+- **IAB TCF** : si votre CMP expose `__tcfapi`, la chaîne TCF est jointe aux conversions (`gdpr`, `gdpr_consent`). Effinity est le fournisseur **402** de la liste IAB.
+
+Effinity reçoit l'information et l'applique de son côté.
+
+## Données personnelles
+
+N'envoyez **jamais** d'e-mail, de nom, de téléphone ni d'adresse dans un paramètre. La balise ignore tout paramètre complémentaire autre que `payment`, `attrib` et `ref2` à `ref20`.
+
+## Contrôler avant de publier
+
+1. **Prévisualiser** (Preview) dans GTM, puis passer une commande de test.
+2. Dans Tag Assistant, la balise Effinity doit être **Succeeded** (réussie). *Failed* (en échec) indique un identifiant ou un domaine invalide : la console du navigateur affiche la cause, précédée de `[Effinity]`.
+3. Dans les outils de développement du navigateur (onglet Réseau, filtre `effi`) :
+   - visite (ouvrez une page avec `?eff_cpt=…`) : `https://<domaine first-party>/servlet/effi.visit?id_compteur=…` ; le navigateur signale une erreur d'image sur cet appel, c'est normal (la réponse n'est pas une image) ;
+   - vente : `https://<domaine first-party>/servlet/effi.revenue?id=660012345&ref=…&montant=…&monnaie=EUR…`.
+4. Vérifiez que `montant` est bien hors taxe et hors frais de port.
+5. Publiez seulement ensuite, et prévenez votre Performance Manager, qui contrôle la remontée de la commande de test.
+
+## Paramètres envoyés
+
+| Paramètre | Source par défaut | Balise |
+| --- | --- | --- |
+| `id` | identifiant(s) annonceur | toutes |
+| `ref` | `ecommerce.transaction_id` | vente, lead |
+| `montant` | `value − tax − shipping` | vente |
+| `monnaie` | `ecommerce.currency`, sinon `EUR` | vente |
+| `voucher` | `ecommerce.coupon` | vente |
+| `cart_detail` | `ecommerce.items` (id, nom, prix, marque, quantité, catégorie) | vente |
+| `newcustomer` | champ de la balise (1 ou 0) | vente, lead, Container Tag |
+| `consent_performance` / `consent_ads` | mode Consentement ou variable de la CMP | conversions / visite et Container Tag |
+| `gdpr`, `gdpr_consent` | `__tcfapi` | conversions |
+| `origin`, `tag_v` | `gtm`, version du modèle | conversions |
+
+## Support
+
+Votre Performance Manager, ou une *issue* sur ce dépôt.
+
+## Développement (équipe Effinity)
+
+`template.tpl` est assemblé à partir de `src/` : `code.js` (JavaScript du bac à sable), `tests.yaml` (tests de l'éditeur de modèles), `build.py` (champs, droits, assemblage), `logo.b64`.
+
+```bash
+python3 src/build.py      # réécrit template.tpl
+node src/harness.js       # joue tests.yaml en local (imitation des API GTM)
+```
+
+Les tests locaux ne remplacent pas ceux de l'éditeur de modèles GTM (**Modèles** › **Nouveau** › menu › **Importer**, puis onglet **Tests** › **Exécuter les tests**). Nouvelle version : commit de `template.tpl`, puis son sha en tête de `versions` dans `metadata.yaml`.
+
+## Licence
+
+Apache 2.0, voir [LICENSE](LICENSE).
