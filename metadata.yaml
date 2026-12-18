@@ -1,5 +1,5 @@
-homepage: "https://www.effinity.fr"
-documentation: "https://docs.effinity.fr/fr/tracking/implementation/gtm/"
+homepage: "https://github.com/effinity-fr/app-merchant-gtm"
+documentation: "https://github.com/effinity-fr/app-merchant-gtm#readme"
 versions:
   # Sha du commit de main qui contient template.tpl, la version la plus récente en tête (CONTRIBUTING.md).
   - sha: 9165aa6190026dfc44e92cd0da07c88d2029a9d4
