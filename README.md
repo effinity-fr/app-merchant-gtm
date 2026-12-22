@@ -4,7 +4,7 @@
 
 <!-- Badges : VERSION de src/code.js, à mettre à jour dans la même PR qu'une nouvelle version. -->
 [![CI](https://github.com/effinity-fr/app-merchant-gtm/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/effinity-fr/app-merchant-gtm/actions/workflows/ci.yml)
-![Version 1.0.0](https://img.shields.io/badge/version-1.0.0-5312F8) ![Google Tag Manager](https://img.shields.io/badge/Google%20Tag%20Manager-mod%C3%A8le%20personnalis%C3%A9-246FDB?logo=googletagmanager&logoColor=white) ![Licence Apache 2.0](https://img.shields.io/badge/licence-Apache%202.0-blue)
+![Version 1.1.0](https://img.shields.io/badge/version-1.1.0-5312F8) ![Google Tag Manager](https://img.shields.io/badge/Google%20Tag%20Manager-mod%C3%A8le%20personnalis%C3%A9-246FDB?logo=googletagmanager&logoColor=white) ![Licence Apache 2.0](https://img.shields.io/badge/licence-Apache%202.0-blue)
 
 Repo public, licence [Apache 2.0](LICENSE). Contribuer (équipe Effinity) : [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -138,9 +138,15 @@ La visite, les ventes et les leads partent directement vers votre domaine de tra
 
 ## Consentement
 
-- **Mode Consentement de Google** (coché par défaut) : l'état de `ad_storage` est transmis à Effinity (`consent_ads` pour la visite et le Container Tag, `consent_performance` pour les conversions).
-- **Consentement imposé** : si votre plateforme de gestion du consentement (CMP) fournit une variable GTM (1 ou 0), renseignez-la ; elle est prioritaire.
+**Règle : rien ne part avant le choix du visiteur.** Tant que le visiteur n'a pas répondu à votre bandeau cookies, la balise garde ses appels en attente sur la page et n'envoie rien. Dès qu'il a choisi, les appels en attente partent avec `consent_ads` (visite et Container Tag) et `consent_performance` (conversions) à `1` s'il a accepté, `0` s'il a refusé.
+
+- **Variable de consentement** (recommandé) : une variable GTM qui vaut `1` ou `0` une fois le choix fait (`true`/`false` et `granted`/`denied` sont acceptés), vide avant. Elle est prioritaire. Déclenchez aussi la balise sur l'événement que votre CMP pousse au moment du choix, pour que les appels en attente partent aussitôt.
+- **Mode Consentement de Google** (décoché par défaut) : à cocher seulement si votre CMP pose un refus par défaut (`ad_storage: denied`), à vérifier dans l'onglet *Consent* de Tag Assistant. Sans état par défaut, Google répond « accordé » même avant le choix : ce n'est pas une preuve de consentement.
 - **IAB TCF** : si votre CMP expose `__tcfapi`, la chaîne TCF est jointe aux conversions (`gdpr`, `gdpr_consent`). Effinity est le fournisseur **402** de la liste IAB.
+
+Les appels en attente ne vivent que sur la page : si le visiteur change de page sans répondre à un bandeau non bloquant, ils sont perdus. C'est voulu : sans choix, aucune donnée.
+
+Dans l'aperçu GTM, la console indique chaque appel mis en attente ou envoyé, avec son adresse.
 
 Effinity reçoit l'information et l'applique de son côté.
 

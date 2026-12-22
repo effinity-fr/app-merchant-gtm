@@ -4,7 +4,7 @@
 
 <!-- Badges: VERSION from src/code.js, update in the same PR as a new version. -->
 [![CI](https://github.com/effinity-fr/app-merchant-gtm/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/effinity-fr/app-merchant-gtm/actions/workflows/ci.yml)
-![Version 1.0.0](https://img.shields.io/badge/version-1.0.0-5312F8) ![Google Tag Manager](https://img.shields.io/badge/Google%20Tag%20Manager-custom%20template-246FDB?logo=googletagmanager&logoColor=white) ![License Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)
+![Version 1.1.0](https://img.shields.io/badge/version-1.1.0-5312F8) ![Google Tag Manager](https://img.shields.io/badge/Google%20Tag%20Manager-custom%20template-246FDB?logo=googletagmanager&logoColor=white) ![License Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)
 
 Public repository, [Apache 2.0](LICENSE) license. Contributing (Effinity team): [CONTRIBUTING.md](CONTRIBUTING.md) (in French).
 
@@ -138,9 +138,15 @@ Visits, sales and leads go straight to your first-party tracking domain. Only th
 
 ## Consent
 
-- **Google Consent Mode** (on by default): the `ad_storage` state is sent to Effinity (`consent_ads` for the visit and Container Tag, `consent_performance` for conversions).
-- **Forced consent**: if your consent management platform (CMP) provides a GTM variable (1 or 0), enter it; it takes precedence.
+**Rule: nothing is sent before the visitor chooses.** Until the visitor has answered your cookie banner, the tag keeps its calls pending on the page and sends nothing. Once they choose, pending calls go out with `consent_ads` (visit and Container Tag) and `consent_performance` (conversions) set to `1` if they accepted, `0` if they refused.
+
+- **Consent variable** (recommended): a GTM variable that is `1` or `0` once the choice is made (`true`/`false` and `granted`/`denied` are accepted), empty before. It takes precedence. Also fire the tag on the event your CMP pushes when the choice is made, so pending calls leave right away.
+- **Google Consent Mode** (off by default): check it only if your CMP sets a denied default (`ad_storage: denied`), to be checked in Tag Assistant's *Consent* tab. Without a default state, Google answers "granted" even before the choice: it is not proof of consent.
 - **IAB TCF**: if your CMP exposes `__tcfapi`, the TCF string is added to conversions (`gdpr`, `gdpr_consent`). Effinity is IAB vendor **402**.
+
+Pending calls only live on the current page: if the visitor moves to another page without answering a non-blocking banner, they are lost. This is intended: no choice, no data.
+
+In GTM preview, the console lists every call kept pending or sent, with its URL.
 
 Effinity receives this information and applies it on its side.
 
