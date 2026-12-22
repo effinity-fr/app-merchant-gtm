@@ -174,11 +174,11 @@ params = [
             {"type": "CHECKBOX", "name": "readEcommerce", "checkboxText": "Lire l'ecommerce GA4 de la couche de données",
              "simpleValueType": True, "defaultValue": True},
             {"type": "CHECKBOX", "name": "useConsentMode",
-             "checkboxText": "Consentement lu dans le mode Consentement de Google (ad_storage)",
-             "simpleValueType": True, "defaultValue": True,
-             "help": "Transmis en consent_ads (Analytics, Container Tag) et consent_performance (conversions)."},
+             "checkboxText": "Le site pose un refus par défaut dans le mode Consentement de Google (ad_storage lu)",
+             "simpleValueType": True, "defaultValue": False,
+             "help": "À cocher seulement si la CMP pose un état par défaut refusé (vérifiable dans l'onglet Consent de Tag Assistant) : sans état posé, Google répond « accordé ». Transmis en consent_ads (Analytics, Container Tag) et consent_performance (conversions)."},
             text("consentOverride", "Consentement imposé (variable de la CMP)",
-                 "1 ou 0 (true/false, granted/denied acceptés). Prioritaire sur le mode Consentement."),
+                 "Variable qui vaut 1 ou 0 une fois le choix fait (true/false, granted/denied acceptés), vide tant que le visiteur n'a pas choisi. Prioritaire. Tant qu'aucun choix n'est connu, rien n'est envoyé : les appels attendent sur la page et partent avec 1 ou 0 au choix (déclencher aussi la balise sur l'événement du choix)."),
             {"type": "CHECKBOX", "name": "readTcf",
              "checkboxText": "Transmettre la chaîne IAB TCF (gdpr, gdpr_consent ; Effinity = fournisseur 402)",
              "simpleValueType": True, "defaultValue": True, "enablingConditions": when(SALE) + when(LEAD) + when(AUTO)},
@@ -266,7 +266,7 @@ ___TESTS___
 
 ___NOTES___
 
-Modèle Effinity v1.0.0 (remplace Effinity - Analytic Tag).
+Modèle Effinity v1.1.0 (remplace Effinity - Analytic Tag).
 """
 OUT.write_text(tpl)
 print("écrit", OUT, len(tpl), "octets")

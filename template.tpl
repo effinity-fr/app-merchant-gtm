@@ -536,17 +536,17 @@ ___TEMPLATE_PARAMETERS___
       {
         "type": "CHECKBOX",
         "name": "useConsentMode",
-        "checkboxText": "Consentement lu dans le mode Consentement de Google (ad_storage)",
+        "checkboxText": "Le site pose un refus par défaut dans le mode Consentement de Google (ad_storage lu)",
         "simpleValueType": true,
-        "defaultValue": true,
-        "help": "Transmis en consent_ads (Analytics, Container Tag) et consent_performance (conversions)."
+        "defaultValue": false,
+        "help": "À cocher seulement si la CMP pose un état par défaut refusé (vérifiable dans l'onglet Consent de Tag Assistant) : sans état posé, Google répond « accordé ». Transmis en consent_ads (Analytics, Container Tag) et consent_performance (conversions)."
       },
       {
         "type": "TEXT",
         "name": "consentOverride",
         "displayName": "Consentement imposé (variable de la CMP)",
         "simpleValueType": true,
-        "help": "1 ou 0 (true/false, granted/denied acceptés). Prioritaire sur le mode Consentement."
+        "help": "Variable qui vaut 1 ou 0 une fois le choix fait (true/false, granted/denied acceptés), vide tant que le visiteur n'a pas choisi. Prioritaire. Tant qu'aucun choix n'est connu, rien n'est envoyé : les appels attendent sur la page et partent avec 1 ou 0 au choix (déclencher aussi la balise sur l'événement du choix)."
       },
       {
         "type": "CHECKBOX",
@@ -598,7 +598,7 @@ const Math = require('Math');
 const sendPixel = require('sendPixel');
 const templateStorage = require('templateStorage');
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const DEFAULT_TRACKING_DOMAIN = 'track.effiliation.com';
 const MAX_URL_LENGTH = 7500;
 const DIGITS = '0123456789';
@@ -664,13 +664,20 @@ const addParam = (pairs, key, value) => {
   pairs.push(key + '=' + encodeUriComponent(makeString(value)));
 };
 
-// Consentement de l'internaute : valeur imposée, sinon mode Consentement de Google (ad_storage).
+// Consentement de l'internaute : '1' s'il a accepté, '0' s'il a refusé, undefined tant qu'il n'a pas choisi.
+// 1. Variable de la CMP (consentOverride) : vide tant que l'internaute n'a pas choisi.
+// 2. Mode Consentement de Google, seulement si la case dit que le site pose un refus par défaut :
+//    sans état posé, isConsentGranted répond « accordé », ce qui ne prouve rien.
+// Tant que le choix n'est pas connu, aucun appel ne part : ils attendent le choix (voir pending).
 const consentValue = () => {
   const forced = flag(data.consentOverride);
   if (forced !== undefined) return forced;
   if (data.useConsentMode) return isConsentGranted('ad_storage') ? '1' : '0';
   return undefined;
 };
+
+// Repère du consentement dans les adresses mises en attente, remplacé par 1 ou 0 au choix.
+const CONSENT_SLOT = 'EFFI_CONSENT';
 
 // Chaîne TCF (fournisseur Effinity 402), lue une fois si la CMP expose __tcfapi.
 const withTcf = (callback) => {
@@ -774,8 +781,37 @@ const addCustomParams = (pairs) => {
   });
 };
 
-// Exécute des tâches (chargement de script, pixel), puis rend la main à GTM une seule fois.
-// Chaque tâche est une fonction (ok, ko). Aucune tâche : succès (rien à faire pour cet événement).
+// Un appel est décrit par son type (visit, script, pixel) et son adresse, pour pouvoir attendre le choix.
+// Exécute les appels, puis rend la main à GTM une seule fois. Aucun appel : succès.
+const runCalls = (calls) => {
+  runTasks(calls.map((call) => (ok, ko) => {
+    if (call.kind === 'script') {
+      injectScript(call.url, () => {
+        log('Container Tag chargé : ' + call.url);
+        ok();
+      }, () => {
+        log('Container Tag non chargé : ' + call.url);
+        ko();
+      });
+      return;
+    }
+    // effi.visit répond un script vide (type JavaScript, nosniff) : appelé en image, le navigateur pose
+    // les cookies de la réponse mais signale une erreur de chargement. Ce n'est pas un échec.
+    sendPixel(call.url, () => {
+      log((call.kind === 'visit' ? 'visite envoyée : ' : 'pixel envoyé : ') + call.url);
+      ok();
+    }, () => {
+      if (call.kind === 'visit') {
+        log('visite envoyée (réponse non image attendue) : ' + call.url);
+        ok();
+        return;
+      }
+      log('pixel non envoyé : ' + call.url);
+      ko();
+    });
+  }));
+};
+
 const runTasks = (tasks) => {
   let pending = tasks.length;
   let failed = false;
@@ -839,15 +875,7 @@ const visitTasks = (consent, domain) => {
   if (consent !== undefined) pairs.push('consent_ads=' + consent);
   pairs.push('origin=gtm');
   pairs.push('tag_v=' + VERSION);
-  const url = 'https://' + domain + '/servlet/effi.visit?' + pairs.join('&');
-  return [(ok) => {
-    // effi.visit répond un script vide (type JavaScript, nosniff) : appelé en image, le navigateur pose
-    // les cookies de la réponse mais signale une erreur de chargement. Ce n'est pas un échec.
-    sendPixel(url, ok, () => {
-      log('visite envoyée (réponse non image attendue) : ' + url);
-      ok();
-    });
-  }];
+  return [{kind: 'visit', url: 'https://' + domain + '/servlet/effi.visit?' + pairs.join('&')}];
 };
 
 const PAGE_PARAMS = {
@@ -883,14 +911,9 @@ const containerTasks = (ids, consent, domain, page) => {
   const pairs = ['page=' + encodeUriComponent(page)];
   if (consent !== undefined) pairs.push('consent_ads=' + consent);
   wanted.forEach((key) => addParam(pairs, key, values[key]));
-  return ids.map((id) => (ok, ko) => {
-    // Container Tag : toujours track.effiliation.com (scripts éditeurs), client first-party compris.
-    const url = 'https://' + DEFAULT_TRACKING_DOMAIN + '/ct/pt' + id + '.js?' + pairs.join('&');
-    injectScript(url, ok, () => {
-      log('Container Tag non chargé : ' + url);
-      ko();
-    });
-  });
+  // Container Tag : toujours track.effiliation.com (scripts éditeurs), client first-party compris.
+  return ids.map((id) => ({kind: 'script',
+    url: 'https://' + DEFAULT_TRACKING_DOMAIN + '/ct/pt' + id + '.js?' + pairs.join('&')}));
 };
 
 const conversionTasks = (ids, consent, domain, type, tcf) => {
@@ -912,7 +935,7 @@ const conversionTasks = (ids, consent, domain, type, tcf) => {
     log('référence absente (ref) : la conversion part, mais ne pourra pas être dédoublonnée.');
   }
   const cart = (type === 'revenue' && data.sendCart) ? cartDetail(ec) : undefined;
-  return ids.map((id) => (ok, ko) => {
+  return ids.map((id) => {
     const base = 'https://' + domain + '/servlet/effi.' + type + '?id=' + id + '&' + pairs.join('&');
     let url = base;
     if (cart) {
@@ -922,10 +945,7 @@ const conversionTasks = (ids, consent, domain, type, tcf) => {
         url = base;
       }
     }
-    sendPixel(url, ok, () => {
-      log('pixel non envoyé : ' + url);
-      ko();
-    });
+    return {kind: 'pixel', url: url};
   });
 };
 
@@ -961,7 +981,7 @@ const containerOncePerPage = (page) => {
   return true;
 };
 
-const autoTag = (ids, consent, domain) => {
+const autoTag = (ids, consent, domain, done) => {
   const event = makeString(pick(readDataLayer('event'), 'gtm.js'));
   const action = event === 'gtm.js' ? 'pageview' : eventMap()[event];
   const useContainer = data.useContainerTag !== false;
@@ -980,20 +1000,39 @@ const autoTag = (ids, consent, domain) => {
   } else if (action) {
     page = action;
   }
-  let tasks = analytics ? visitTasks(consent, domain) : [];
+  let calls = analytics ? visitTasks(consent, domain) : [];
   if (useContainer && page) {
     if (containerOncePerPage(page)) {
-      tasks = tasks.concat(containerTasks(ids, consent, domain, page));
+      calls = calls.concat(containerTasks(ids, consent, domain, page));
     } else {
       log('événement « ' + event + ' » : Container Tag déjà envoyé sur cette page (' + templateStorage.getItem('pt_page') + ').');
     }
   }
   if (!conversionType) {
-    if (tasks.length === 0 && !page && !analytics) log('événement « ' + event + ' » : absent de la table de correspondance, rien à envoyer.');
-    runTasks(tasks);
+    if (calls.length === 0 && !page && !analytics) log('événement « ' + event + ' » : absent de la table de correspondance, rien à envoyer.');
+    done(calls);
     return;
   }
-  withTcf((tcf) => runTasks(tasks.concat(conversionTasks(ids, consent, domain, conversionType, tcf))));
+  withTcf((tcf) => done(calls.concat(conversionTasks(ids, consent, domain, conversionType, tcf))));
+};
+
+// Appels gardés en attente du choix de consentement (même page). Au choix, ils partent avec 1 ou 0,
+// avant ceux de l'événement en cours ; la balise doit donc aussi se déclencher au moment du choix.
+const settle = (consent, calls) => {
+  const waiting = templateStorage.getItem('pending') || [];
+  if (consent === undefined) {
+    templateStorage.setItem('pending', waiting.concat(calls));
+    if (calls.length > 0) {
+      log('consentement pas encore choisi : ' + calls.length + ' appel(s) mis en attente, aucun envoyé.');
+    }
+    data.gtmOnSuccess();
+    return;
+  }
+  if (waiting.length > 0) {
+    templateStorage.removeItem('pending');
+    log('consentement choisi (' + consent + ') : ' + waiting.length + ' appel(s) en attente envoyé(s).');
+  }
+  runCalls(waiting.concat(calls).map((call) => ({kind: call.kind, url: call.url.split(CONSENT_SLOT).join(consent)})));
 };
 
 const parsed = parseIds(data.merchantIds);
@@ -1003,6 +1042,8 @@ if (parsed.invalid !== null) {
   data.gtmOnFailure();
 } else {
   const consent = consentValue();
+  const slot = consent === undefined ? CONSENT_SLOT : consent;
+  const done = (calls) => settle(consent, calls);
   const eventType = pick(data.eventType, 'auto');
   const domain = trackingDomain();
   if (domain === null) {
@@ -1010,14 +1051,14 @@ if (parsed.invalid !== null) {
       'Attendu : un nom de domaine seul (partner.example.com), sans https:// ni chemin.');
     data.gtmOnFailure();
   } else if (eventType === 'auto') {
-    autoTag(parsed.ids, consent, domain);
+    autoTag(parsed.ids, slot, domain, done);
   } else if (eventType === 'analytics') {
-    runTasks(visitTasks(consent, domain));
+    done(visitTasks(slot, domain));
   } else if (eventType === 'page') {
-    runTasks(containerTasks(parsed.ids, consent, domain, makeString(pick(data.pageType, 'generic'))));
+    done(containerTasks(parsed.ids, slot, domain, makeString(pick(data.pageType, 'generic'))));
   } else if (eventType === 'sale' || eventType === 'lead') {
     const type = eventType === 'sale' ? 'revenue' : 'lead';
-    withTcf((tcf) => runTasks(conversionTasks(parsed.ids, consent, domain, type, tcf)));
+    withTcf((tcf) => done(conversionTasks(parsed.ids, slot, domain, type, tcf)));
   } else {
     log('type de balise inconnu : ' + makeString(eventType));
     data.gtmOnFailure();
@@ -1331,7 +1372,7 @@ scenarios:
     let seen;
     mock('sendPixel', (url, onSuccess) => { seen = url; onSuccess(); });
     runCode(mockData);
-    assertThat(seen).isEqualTo('https://track.effiliation.com/servlet/effi.visit?id_compteur=123456&effi_id=abc&landingpage=https%3A%2F%2Fwww.client.fr%2Fchaise%3Feff_cpt%3D123456%26eff_sub1%3Dabc&consent_ads=1&origin=gtm&tag_v=1.0.0');
+    assertThat(seen).isEqualTo('https://track.effiliation.com/servlet/effi.visit?id_compteur=123456&effi_id=abc&landingpage=https%3A%2F%2Fwww.client.fr%2Fchaise%3Feff_cpt%3D123456%26eff_sub1%3Dabc&consent_ads=1&origin=gtm&tag_v=1.1.0');
     assertApi('injectScript').wasNotCalled();
     assertApi('gtmOnSuccess').wasCalled();
 - name: Visite - domaine first-party et deux comptes un seul appel
@@ -1366,7 +1407,7 @@ scenarios:
     const urls = [];
     mock('sendPixel', (url, onSuccess) => { urls.push(url); onSuccess(); });
     runCode(mockData);
-    const common = '&ref=CMD-1001&montant=100&monnaie=EUR&voucher=PROMO10&newcustomer=1&consent_performance=1&origin=gtm&tag_v=1.0.0&cart_detail=';
+    const common = '&ref=CMD-1001&montant=100&monnaie=EUR&voucher=PROMO10&newcustomer=1&consent_performance=1&origin=gtm&tag_v=1.1.0&cart_detail=';
     assertThat(urls.length).isEqualTo(2);
     assertThat(urls[0].indexOf('https://partner.example.com/servlet/effi.revenue?id=660012345' + common)).isEqualTo(0);
     assertThat(urls[1].indexOf('https://partner.example.com/servlet/effi.revenue?id=660054321' + common)).isEqualTo(0);
@@ -1417,7 +1458,7 @@ scenarios:
     let seen;
     mock('sendPixel', (url, onSuccess) => { seen = url; onSuccess(); });
     runCode(mockData);
-    assertThat(seen).isEqualTo('https://track.effiliation.com/servlet/effi.lead?id=660012345&ref=LEAD-7&consent_performance=1&gdpr=1&gdpr_consent=CPabc&origin=gtm&tag_v=1.0.0');
+    assertThat(seen).isEqualTo('https://track.effiliation.com/servlet/effi.lead?id=660012345&ref=LEAD-7&consent_performance=1&gdpr=1&gdpr_consent=CPabc&origin=gtm&tag_v=1.1.0');
 - name: Lead - consentement impose par la CMP
   code: |-
     mockData.eventType = 'lead';
@@ -1481,7 +1522,7 @@ scenarios:
     const urls = [];
     mock('sendPixel', (url, onSuccess) => { urls.push(url); onSuccess(); });
     runCode(mockData);
-    assertThat(urls).isEqualTo(['https://track.effiliation.com/servlet/effi.visit?id_compteur=123456&effi_id=abc&landingpage=https%3A%2F%2Fwww.client.fr%2Fchaise%3Feff_cpt%3D123456%26eff_sub1%3Dabc&consent_ads=1&origin=gtm&tag_v=1.0.0']);
+    assertThat(urls).isEqualTo(['https://track.effiliation.com/servlet/effi.visit?id_compteur=123456&effi_id=abc&landingpage=https%3A%2F%2Fwww.client.fr%2Fchaise%3Feff_cpt%3D123456%26eff_sub1%3Dabc&consent_ads=1&origin=gtm&tag_v=1.1.0']);
     assertApi('injectScript').wasNotCalled();
     assertApi('gtmOnSuccess').wasCalled();
 - name: Auto - chargement de page avec page_type home visite et Container Tag
@@ -1507,7 +1548,7 @@ scenarios:
     mock('sendPixel', (url, onSuccess) => { pixels.push(url); onSuccess(); });
     runCode(mockData);
     assertThat(scripts).isEqualTo(['https://track.effiliation.com/ct/pt660012345.js?page=sale&consent_ads=1&idp=SKU1&prix=50&montant=100&ref=CMD-1001&quantity=2&voucher=PROMO10']);
-    assertThat(pixels).isEqualTo(['https://partner.example.com/servlet/effi.revenue?id=660012345&ref=CMD-1001&montant=100&monnaie=EUR&voucher=PROMO10&consent_performance=1&origin=gtm&tag_v=1.0.0']);
+    assertThat(pixels).isEqualTo(['https://partner.example.com/servlet/effi.revenue?id=660012345&ref=CMD-1001&montant=100&monnaie=EUR&voucher=PROMO10&consent_performance=1&origin=gtm&tag_v=1.1.0']);
     assertApi('gtmOnSuccess').wasCalled();
 - name: Auto - evenement propre au client dans la table
   code: |-
@@ -1546,6 +1587,65 @@ scenarios:
     assertThat(seen.indexOf('&w=')).isEqualTo(-1);
     assertThat(seen.indexOf('&h=')).isEqualTo(-1);
     assertApi('gtmOnSuccess').wasCalled();
+- name: Consentement pas choisi - visite mise en attente aucun appel
+  code: |-
+    mockData.useConsentMode = false;
+    runCode(mockData);
+    assertApi('sendPixel').wasNotCalled();
+    assertApi('injectScript').wasNotCalled();
+    assertApi('gtmOnSuccess').wasCalled();
+- name: Consentement accepte ensuite - appels en attente envoyes avec 1
+  code: |-
+    mockData.useConsentMode = false;
+    mockData.eventType = 'auto';
+    mock('copyFromDataLayer', (key) => key === 'event' ? 'view_item' : (key === 'ecommerce' ? {items: [{item_id: 'SKU1', price: 49.9}]} : undefined));
+    runCode(mockData);
+    assertApi('injectScript').wasNotCalled();
+    mockData.consentOverride = '1';
+    mock('copyFromDataLayer', (key) => key === 'event' ? 'effinity_consentement' : undefined);
+    const scripts = [];
+    mock('injectScript', (url, onSuccess) => { scripts.push(url); onSuccess(); });
+    runCode(mockData);
+    assertThat(scripts).isEqualTo(['https://track.effiliation.com/ct/pt660012345.js?page=product&consent_ads=1&idp=SKU1&prix=49.9']);
+- name: Consentement refuse ensuite - visite et vente en attente envoyees avec 0
+  code: |-
+    mockData.useConsentMode = false;
+    mockData.eventType = 'auto';
+    mock('copyFromDataLayer', (key) => key === 'event' ? 'gtm.js' : undefined);
+    runCode(mockData);
+    mock('copyFromDataLayer', (key) => key === 'event' ? 'purchase' : (key === 'ecommerce' ? ecommerce : undefined));
+    runCode(mockData);
+    assertApi('sendPixel').wasNotCalled();
+    mockData.consentOverride = 'denied';
+    mock('copyFromDataLayer', (key) => key === 'event' ? 'effinity_consentement' : undefined);
+    const pixels = [];
+    mock('sendPixel', (url, onSuccess) => { pixels.push(url); onSuccess(); });
+    mock('injectScript', (url, onSuccess) => { onSuccess(); });
+    runCode(mockData);
+    assertThat(pixels.length).isEqualTo(2);
+    assertThat(pixels[0].indexOf('/servlet/effi.visit?')).isGreaterThan(0);
+    assertThat(pixels[0].indexOf('&consent_ads=0&')).isGreaterThan(0);
+    assertThat(pixels[1].indexOf('/servlet/effi.revenue?')).isGreaterThan(0);
+    assertThat(pixels[1].indexOf('&consent_performance=0&')).isGreaterThan(0);
+    assertThat(pixels[1].indexOf('EFFI_CONSENT')).isEqualTo(-1);
+- name: Consentement deja choisi - pas de mise en attente
+  code: |-
+    mockData.useConsentMode = false;
+    mockData.consentOverride = '0';
+    let seen;
+    mock('sendPixel', (url, onSuccess) => { seen = url; onSuccess(); });
+    runCode(mockData);
+    assertThat(seen.indexOf('&consent_ads=0&')).isGreaterThan(0);
+- name: Container Tag - variable de la CMP a 1 sans mode Consentement
+  code: |-
+    mockData.eventType = 'page';
+    mockData.pageType = 'home';
+    mockData.useConsentMode = false;
+    mockData.consentOverride = 'oui';
+    let seen;
+    mock('injectScript', (url, onSuccess) => { seen = url; onSuccess(); });
+    runCode(mockData);
+    assertThat(seen).isEqualTo('https://track.effiliation.com/ct/pt660012345.js?page=home&consent_ads=1');
 setup: |-
   const mockData = {
     merchantIds: '660012345',
@@ -1586,4 +1686,4 @@ setup: |-
 
 ___NOTES___
 
-Modèle Effinity v1.0.0 (remplace Effinity - Analytic Tag).
+Modèle Effinity v1.1.0 (remplace Effinity - Analytic Tag).
