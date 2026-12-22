@@ -2,6 +2,12 @@ homepage: "https://github.com/effinity-fr/app-merchant-gtm"
 documentation: "https://github.com/effinity-fr/app-merchant-gtm#readme"
 versions:
   # Sha du commit de main qui contient template.tpl, la version la plus récente en tête (CONTRIBUTING.md).
+  - sha: cabbf291c0cc040697e2d5fc6229247ae3e4dcd1
+    changeNotes: |-
+      v1.1.0 : consentement, rien n'est envoyé avant le choix du visiteur ; les appels attendent sur
+      la page et partent au choix avec consent_ads et consent_performance à 1 (accord) ou 0 (refus).
+      Case du mode Consentement décochée par défaut (à cocher seulement si la CMP pose un refus par
+      défaut) ; adresses envoyées écrites dans la console de l'aperçu.
   - sha: 9165aa6190026dfc44e92cd0da07c88d2029a9d4
     changeNotes: |-
       v1.0.0 : mode Automatique (une balise pilotée par la couche de données), visite par pixel,
