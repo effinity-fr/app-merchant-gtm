@@ -24,7 +24,7 @@ scenarios:
     let seen;
     mock('sendPixel', (url, onSuccess) => { seen = url; onSuccess(); });
     runCode(mockData);
-    assertThat(seen).isEqualTo('https://track.effiliation.com/servlet/effi.visit?id_compteur=123456&effi_id=abc&landingpage=https%3A%2F%2Fwww.client.fr%2Fchaise%3Feff_cpt%3D123456%26eff_sub1%3Dabc&consent_ads=1&origin=gtm&tag_v=1.0.0');
+    assertThat(seen).isEqualTo('https://track.effiliation.com/servlet/effi.visit?id_compteur=123456&effi_id=abc&landingpage=https%3A%2F%2Fwww.client.fr%2Fchaise%3Feff_cpt%3D123456%26eff_sub1%3Dabc&consent_ads=1&origin=gtm&tag_v=1.1.0');
     assertApi('injectScript').wasNotCalled();
     assertApi('gtmOnSuccess').wasCalled();
 - name: Visite - domaine first-party et deux comptes un seul appel
@@ -59,7 +59,7 @@ scenarios:
     const urls = [];
     mock('sendPixel', (url, onSuccess) => { urls.push(url); onSuccess(); });
     runCode(mockData);
-    const common = '&ref=CMD-1001&montant=100&monnaie=EUR&voucher=PROMO10&newcustomer=1&consent_performance=1&origin=gtm&tag_v=1.0.0&cart_detail=';
+    const common = '&ref=CMD-1001&montant=100&monnaie=EUR&voucher=PROMO10&newcustomer=1&consent_performance=1&origin=gtm&tag_v=1.1.0&cart_detail=';
     assertThat(urls.length).isEqualTo(2);
     assertThat(urls[0].indexOf('https://partner.example.com/servlet/effi.revenue?id=660012345' + common)).isEqualTo(0);
     assertThat(urls[1].indexOf('https://partner.example.com/servlet/effi.revenue?id=660054321' + common)).isEqualTo(0);
@@ -110,7 +110,7 @@ scenarios:
     let seen;
     mock('sendPixel', (url, onSuccess) => { seen = url; onSuccess(); });
     runCode(mockData);
-    assertThat(seen).isEqualTo('https://track.effiliation.com/servlet/effi.lead?id=660012345&ref=LEAD-7&consent_performance=1&gdpr=1&gdpr_consent=CPabc&origin=gtm&tag_v=1.0.0');
+    assertThat(seen).isEqualTo('https://track.effiliation.com/servlet/effi.lead?id=660012345&ref=LEAD-7&consent_performance=1&gdpr=1&gdpr_consent=CPabc&origin=gtm&tag_v=1.1.0');
 - name: Lead - consentement impose par la CMP
   code: |-
     mockData.eventType = 'lead';
@@ -174,7 +174,7 @@ scenarios:
     const urls = [];
     mock('sendPixel', (url, onSuccess) => { urls.push(url); onSuccess(); });
     runCode(mockData);
-    assertThat(urls).isEqualTo(['https://track.effiliation.com/servlet/effi.visit?id_compteur=123456&effi_id=abc&landingpage=https%3A%2F%2Fwww.client.fr%2Fchaise%3Feff_cpt%3D123456%26eff_sub1%3Dabc&consent_ads=1&origin=gtm&tag_v=1.0.0']);
+    assertThat(urls).isEqualTo(['https://track.effiliation.com/servlet/effi.visit?id_compteur=123456&effi_id=abc&landingpage=https%3A%2F%2Fwww.client.fr%2Fchaise%3Feff_cpt%3D123456%26eff_sub1%3Dabc&consent_ads=1&origin=gtm&tag_v=1.1.0']);
     assertApi('injectScript').wasNotCalled();
     assertApi('gtmOnSuccess').wasCalled();
 - name: Auto - chargement de page avec page_type home visite et Container Tag
@@ -200,7 +200,7 @@ scenarios:
     mock('sendPixel', (url, onSuccess) => { pixels.push(url); onSuccess(); });
     runCode(mockData);
     assertThat(scripts).isEqualTo(['https://track.effiliation.com/ct/pt660012345.js?page=sale&consent_ads=1&idp=SKU1&prix=50&montant=100&ref=CMD-1001&quantity=2&voucher=PROMO10']);
-    assertThat(pixels).isEqualTo(['https://partner.example.com/servlet/effi.revenue?id=660012345&ref=CMD-1001&montant=100&monnaie=EUR&voucher=PROMO10&consent_performance=1&origin=gtm&tag_v=1.0.0']);
+    assertThat(pixels).isEqualTo(['https://partner.example.com/servlet/effi.revenue?id=660012345&ref=CMD-1001&montant=100&monnaie=EUR&voucher=PROMO10&consent_performance=1&origin=gtm&tag_v=1.1.0']);
     assertApi('gtmOnSuccess').wasCalled();
 - name: Auto - evenement propre au client dans la table
   code: |-
@@ -239,6 +239,65 @@ scenarios:
     assertThat(seen.indexOf('&w=')).isEqualTo(-1);
     assertThat(seen.indexOf('&h=')).isEqualTo(-1);
     assertApi('gtmOnSuccess').wasCalled();
+- name: Consentement pas choisi - visite mise en attente aucun appel
+  code: |-
+    mockData.useConsentMode = false;
+    runCode(mockData);
+    assertApi('sendPixel').wasNotCalled();
+    assertApi('injectScript').wasNotCalled();
+    assertApi('gtmOnSuccess').wasCalled();
+- name: Consentement accepte ensuite - appels en attente envoyes avec 1
+  code: |-
+    mockData.useConsentMode = false;
+    mockData.eventType = 'auto';
+    mock('copyFromDataLayer', (key) => key === 'event' ? 'view_item' : (key === 'ecommerce' ? {items: [{item_id: 'SKU1', price: 49.9}]} : undefined));
+    runCode(mockData);
+    assertApi('injectScript').wasNotCalled();
+    mockData.consentOverride = '1';
+    mock('copyFromDataLayer', (key) => key === 'event' ? 'effinity_consentement' : undefined);
+    const scripts = [];
+    mock('injectScript', (url, onSuccess) => { scripts.push(url); onSuccess(); });
+    runCode(mockData);
+    assertThat(scripts).isEqualTo(['https://track.effiliation.com/ct/pt660012345.js?page=product&consent_ads=1&idp=SKU1&prix=49.9']);
+- name: Consentement refuse ensuite - visite et vente en attente envoyees avec 0
+  code: |-
+    mockData.useConsentMode = false;
+    mockData.eventType = 'auto';
+    mock('copyFromDataLayer', (key) => key === 'event' ? 'gtm.js' : undefined);
+    runCode(mockData);
+    mock('copyFromDataLayer', (key) => key === 'event' ? 'purchase' : (key === 'ecommerce' ? ecommerce : undefined));
+    runCode(mockData);
+    assertApi('sendPixel').wasNotCalled();
+    mockData.consentOverride = 'denied';
+    mock('copyFromDataLayer', (key) => key === 'event' ? 'effinity_consentement' : undefined);
+    const pixels = [];
+    mock('sendPixel', (url, onSuccess) => { pixels.push(url); onSuccess(); });
+    mock('injectScript', (url, onSuccess) => { onSuccess(); });
+    runCode(mockData);
+    assertThat(pixels.length).isEqualTo(2);
+    assertThat(pixels[0].indexOf('/servlet/effi.visit?')).isGreaterThan(0);
+    assertThat(pixels[0].indexOf('&consent_ads=0&')).isGreaterThan(0);
+    assertThat(pixels[1].indexOf('/servlet/effi.revenue?')).isGreaterThan(0);
+    assertThat(pixels[1].indexOf('&consent_performance=0&')).isGreaterThan(0);
+    assertThat(pixels[1].indexOf('EFFI_CONSENT')).isEqualTo(-1);
+- name: Consentement deja choisi - pas de mise en attente
+  code: |-
+    mockData.useConsentMode = false;
+    mockData.consentOverride = '0';
+    let seen;
+    mock('sendPixel', (url, onSuccess) => { seen = url; onSuccess(); });
+    runCode(mockData);
+    assertThat(seen.indexOf('&consent_ads=0&')).isGreaterThan(0);
+- name: Container Tag - variable de la CMP a 1 sans mode Consentement
+  code: |-
+    mockData.eventType = 'page';
+    mockData.pageType = 'home';
+    mockData.useConsentMode = false;
+    mockData.consentOverride = 'oui';
+    let seen;
+    mock('injectScript', (url, onSuccess) => { seen = url; onSuccess(); });
+    runCode(mockData);
+    assertThat(seen).isEqualTo('https://track.effiliation.com/ct/pt660012345.js?page=home&consent_ads=1');
 setup: |-
   const mockData = {
     merchantIds: '660012345',
