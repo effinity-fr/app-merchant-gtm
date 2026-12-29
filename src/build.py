@@ -266,7 +266,7 @@ ___TESTS___
 
 ___NOTES___
 
-Modèle Effinity v1.1.0 (remplace Effinity - Analytic Tag).
+Modèle Effinity v1.1.1 (remplace Effinity - Analytic Tag).
 """
 OUT.write_text(tpl)
 print("écrit", OUT, len(tpl), "octets")

@@ -17,7 +17,7 @@ const Math = require('Math');
 const sendPixel = require('sendPixel');
 const templateStorage = require('templateStorage');
 
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 const DEFAULT_TRACKING_DOMAIN = 'track.effiliation.com';
 const MAX_URL_LENGTH = 7500;
 const DIGITS = '0123456789';

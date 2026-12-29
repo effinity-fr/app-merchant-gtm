@@ -4,7 +4,7 @@
 
 <!-- Badges: VERSION from src/code.js, update in the same PR as a new version. -->
 [![CI](https://github.com/effinity-fr/app-merchant-gtm/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/effinity-fr/app-merchant-gtm/actions/workflows/ci.yml)
-![Version 1.1.0](https://img.shields.io/badge/version-1.1.0-5312F8) ![Google Tag Manager](https://img.shields.io/badge/Google%20Tag%20Manager-custom%20template-246FDB?logo=googletagmanager&logoColor=white) ![License Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)
+![Version 1.1.1](https://img.shields.io/badge/version-1.1.1-5312F8) ![Google Tag Manager](https://img.shields.io/badge/Google%20Tag%20Manager-custom%20template-246FDB?logo=googletagmanager&logoColor=white) ![License Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)
 
 Public repository, [Apache 2.0](LICENSE) license. Contributing (Effinity team): [CONTRIBUTING.md](CONTRIBUTING.md) (in French).
 
