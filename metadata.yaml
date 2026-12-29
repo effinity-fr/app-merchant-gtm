@@ -2,6 +2,9 @@ homepage: "https://github.com/effinity-fr/app-merchant-gtm"
 documentation: "https://github.com/effinity-fr/app-merchant-gtm#readme"
 versions:
   # Sha du commit de main qui contient template.tpl, la version la plus récente en tête (CONTRIBUTING.md).
+  - sha: e6e5d245eed99ba422788f98ef9609954c58c01d
+    changeNotes: |-
+      v1.1.1 : icône en 96×96, aucun changement de comportement.
   - sha: cabbf291c0cc040697e2d5fc6229247ae3e4dcd1
     changeNotes: |-
       v1.1.0 : consentement, rien n'est envoyé avant le choix du visiteur ; les appels attendent sur
